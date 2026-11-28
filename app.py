@@ -2551,7 +2551,9 @@ __HEAD__
   </form>
 
   <section id="queue">
-    <div class="queue-head">__TABS__</div>
+    <div class="queue-head">__TABS__
+      <button type="button" id="refresh" class="linkish refresh">Refresh</button>
+    </div>
     <!--offline-notice-->
     <input id="filter" type="search" placeholder="Filter by title…">
     __ROWS__
@@ -2563,7 +2565,40 @@ if ('serviceWorker' in navigator) {
     .catch((e) => console.warn('SW registration failed', e));
 }
 
+function report(message, error) {
+  const flash = document.getElementById('flash');
+  flash.textContent = message;
+  flash.classList.toggle('error', !!error);
+  flash.hidden = false;
+}
+
+// A home-screen app has no reload gesture, so the queue has to be able to
+// fetch itself again. It re-reads the address you are on, which keeps the
+// archive view when you are in it.
+async function refreshQueue() {
+  const answer = await fetch(window.location.href, {
+    headers: {'Accept': 'text/html'}, cache: 'no-store'
+  });
+  if (!answer.ok) throw new Error('could not refresh the queue');
+  const page = new DOMParser().parseFromString(await answer.text(), 'text/html');
+  const fresh = page.getElementById('queue');
+  if (!fresh) throw new Error('the refreshed queue was incomplete');
+  document.getElementById('queue').replaceWith(fresh);
+  bindQueue(fresh);
+}
+
 function bindQueue(root) {
+  const refresh = root.querySelector('#refresh');
+  refresh.addEventListener('click', async function () {
+    refresh.disabled = true;
+    try {
+      await refreshQueue();
+    } catch (error) {
+      refresh.disabled = false;
+      report('Could not refresh: ' + (error.message || error), true);
+    }
+  });
+
   // Tell the worker before the form navigates away: the 404-driven cleanup
   // only fires if someone asks for the file again, and offline that may never
   // happen — so a deleted page would stay readable for ever.
@@ -2643,30 +2678,11 @@ bindQueue(document.getElementById('queue'));
   const input = document.getElementById('save-url');
   const save = document.getElementById('save-button');
   const paste = document.getElementById('paste-save');
-  const flash = document.getElementById('flash');
-
-  function report(message, error) {
-    flash.textContent = message;
-    flash.classList.toggle('error', !!error);
-    flash.hidden = false;
-  }
 
   function busy(value) {
     save.disabled = value;
     paste.disabled = value;
     save.textContent = value ? 'Saving…' : 'Save';
-  }
-
-  async function refreshQueue() {
-    const answer = await fetch(window.location.href, {
-      headers: {'Accept': 'text/html'}, cache: 'no-store'
-    });
-    if (!answer.ok) throw new Error('could not refresh the queue');
-    const page = new DOMParser().parseFromString(await answer.text(), 'text/html');
-    const fresh = page.getElementById('queue');
-    if (!fresh) throw new Error('the refreshed queue was incomplete');
-    document.getElementById('queue').replaceWith(fresh);
-    bindQueue(fresh);
   }
 
   form.addEventListener('submit', async function (event) {

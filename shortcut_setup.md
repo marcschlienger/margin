@@ -1,25 +1,33 @@
 # Apple Shortcuts Setup
 
-Two iOS Shortcuts connect the Share Sheet to your Margin server — one for
-URLs, one for PDFs. The server can run anywhere reachable from the phone:
-a Mac on your network, an Ubuntu server, or any machine over Tailscale.
+Two iOS and macOS Shortcuts connect the Share Sheet to your Margin server —
+one for URLs, one for PDF files. The server can run anywhere reachable from
+the device: a Mac on your network, an Ubuntu server, or any machine over
+Tailscale.
+
+| Name | Accepts | How it talks to Margin |
+|---|---|---|
+| **Save URL to Margin** | URLs, articles | opens the server's result page in the browser |
+| **Save PDF to Margin** | PDF files | uploads the file, shows the server's one-line answer |
+| **Save PDF to Margin (no server)** | PDF files | Mathpix API directly — see appendix |
 
 > **Why two shortcuts instead of one?**
 > Shortcuts cannot reliably branch on whether the input is a URL vs a file — the
 > `If … is URL` condition is inconsistent across share sources (Safari, RSS readers,
-> Files app). The solution is two focused shortcuts, each accepting only the type it
-> handles. iOS shows each shortcut only when the Share Sheet input matches its
-> declared type, so the right one always appears.
+> Files app). Each shortcut declares the one type it accepts, and the Share Sheet
+> offers it only when the input matches.
 
-| Name | Accepts | Talks to |
-|---|---|---|
-| **Save to Margin** | URLs | your Margin server (recommended) |
-| **Save PDF to Margin** | PDF files | your Margin server (recommended) |
-| **Save PDF to Margin (no server)** | PDF files | Mathpix API directly — see appendix |
+> **Why does the URL shortcut open the browser?**
+> A page capture runs a headless browser, waits for the page's scripts and
+> typesetting, and can follow with OCR. A shortcut that posts the URL has to
+> wait for all of that and then parse a JSON answer, and each of those steps
+> can fail. Opening `/save-page` in the browser is a single navigation: the
+> browser waits, and the result page says what was saved or why not. The
+> PDF shortcut has no such option, because a browser cannot hand over a file
+> from the Files app.
 
-The server shortcuts are thin clients: they POST the URL or file to Margin and
-show a notification with the result. All conversion logic stays server-side.
-The "no server" variant in the appendix calls the Mathpix API straight from
+Both shortcuts are thin clients. All conversion logic stays server-side. The
+"no server" variant in the appendix calls the Mathpix API straight from
 iOS and is only worth building if you can't run the server at all; it exists
 for PDFs only, because there is no Mathpix call that turns a web page into
 Markdown.
@@ -39,73 +47,56 @@ Markdown.
   - Away from home → install [Tailscale](https://tailscale.com) on the phone
     and the server; use the server's Tailscale IP, e.g. `http://100.x.y.z:8000`
     (full guide: "Remote access via Tailscale" in the README)
-- If the server sets `MARGIN_TOKEN`, each shortcut needs one extra header —
-  the build steps below mention where.
+- If the server sets `MARGIN_TOKEN`, each shortcut needs the token — the build
+  steps below mention where.
 
 ---
 
-## Shortcut 1 of 2 — "Save to Margin"
+## Shortcut 1 of 2 — "Save URL to Margin"
+
+Five actions, no response to parse.
 
 **Step 1 — Create and configure**
 
-1. Open the **Shortcuts** app → tap **+** (top right).
-2. Tap the title field at the top → type **Save to Margin** → tap **Done**.
-3. Tap **ⓘ** (bottom right) → turn on **Show in Share Sheet**.
-4. Tap **Share Sheet Types** → deselect everything except **URLs** → tap **Done**.
-5. Tap **Done** to close the details panel.
+1. Open the **Shortcuts** app → tap **+** (iOS) or **File → New Shortcut**
+   (macOS).
+2. Name it **Save URL to Margin**.
+3. Open the shortcut's details (**ⓘ**) → turn on **Show in Share Sheet**.
+4. Under **Share Sheet Types**, leave **URLs** and **Articles** selected and
+   deselect everything else. The first action then reads
+   *Receive URLs and Articles from Share Sheet*; leave
+   *If there's no input* on its default, **Stop and Respond**.
 
-**Step 2 — Add the request action**
+**Step 2 — Add the actions**
 
-6. Tap **Add Action** → search for **Get Contents of URL** → tap it.
-7. Tap the blue **URL** field in the action → type your server address:
-   `http://SERVER_ADDRESS:8000/save`
-   (This is the unified endpoint — it produces the server's default formats,
-   `pdf,md,tex` out of the box, the same as the desktop bookmarklet. To pin
-   this shortcut to specific formats regardless of the server default, add a
-   second Body field below — Type **Text**, Key `formats`, Value e.g.
-   `pdf,md`. Older setups posted to `/save-url`, which only ever wrote
-   Markdown; switching the URL to `/save` is all that's needed to match.)
-8. Tap **Show More** (below the URL field) to expand the options.
-9. Set **Method** to **POST**.
-10. Set **Request Body** to **JSON**.
-11. Tap **Add new field** → set Type to **Text**.
-    - Key: `url`
-    - Value: tap the value field → tap the variable icon (the `x` in a circle) →
-      select **Shortcut Input**
-12. In the **Headers** section (separate from Body in iOS 16+), tap **Add new
-    field**. Set Key: `Accept`, Value: `application/json`. This tells the
-    server the client expects JSON back, so the response is parsed correctly
-    by the next steps.
-    *If your server sets `MARGIN_TOKEN`*: add a second header — Key:
-    `Authorization`, Value: `Bearer YOUR-TOKEN` (the word "Bearer", a space,
-    then the token).
+5. **Get URLs from** → **Shortcut Input**. Safari can pass a page and its
+   article together; this reduces the input to its links.
+6. **Get First Item from** → **URLs**.
+7. **URL Encode** → **Item from List** (the *Encode* mode). Without this, a
+   `&` or `#` inside the page's own address would be read as part of the
+   server's query string and cut the URL short.
+8. **URL** → type `http://SERVER_ADDRESS:8000/save-page?url=` and, after it,
+   insert the variable **URL Encoded Text**. Optional additions:
+   - `&formats=pdf,md` — pin the formats for this shortcut (`pdf`, `md`,
+     `tex`, `org`, comma-separated). Without it the server's default
+     applies, the same as the bookmarklet.
+   - `&token=YOUR-TOKEN` — only if the server sets `MARGIN_TOKEN`. The server
+     stores it in a cookie and redirects to the address without it.
+9. **Open URLs** → the **URL** from the previous action.
 
-**Step 3 — Parse the response**
-
-13. Tap **Add Action** → search for **Get Dictionary from Input** → tap it.
-    - Input: tap the field → select **Contents of URL**
-    - This explicitly parses the JSON response into a Dictionary. Without this
-      step, Shortcuts sometimes treats a JSON response as plain Text and the next
-      step fails with "couldn't convert from Text to Dictionary".
-
-14. Tap **Add Action** → **Get Dictionary Value** → Key: `summary`,
-    Dictionary: **Dictionary**. The server pre-formats this one field for
-    notifications — `Saved: <filename>` on success, `Error: <reason>` on
-    failure, `Already saved: <filename>` for duplicates — so no further
-    dictionary lookups or text assembly are needed.
-
-**Step 4 — Notify**
-
-15. Tap **Add Action** → search for **Show Notification** → tap it.
-    - Title: `Margin`
-    - Body: tap the field → tap the variable icon (the `x` in a circle) →
-      pick **Dictionary Value**.
-
-16. Tap **Done** (top right).
+Run it from the Share Sheet in Safari. The browser opens Margin's result page:
+**Saved**, **Already saved**, or the reason it failed, with a link back to the
+queue. After a success the page tries to close its tab; a browser may refuse
+to, and the page then simply stays. A link that already serves a PDF is saved
+as that PDF, with Markdown and LaTeX produced by OCR when Mathpix is
+configured.
 
 ---
 
 ## Shortcut 2 of 2 — "Save PDF to Margin"
+
+Use this for a PDF *file* — from the Files app or Finder, or a PDF Safari
+shares as a file. A PDF that has an address is simpler with Shortcut 1.
 
 **Step 1 — Create and configure**
 
@@ -155,10 +146,10 @@ Markdown.
 
 | Share source | What to share | Which shortcut appears |
 |---|---|---|
-| Safari | current page URL | Save to Margin |
-| NetNewsWire / Unread | article link | Save to Margin |
-| Files app | a PDF file | Save PDF to Margin |
-| Safari | a PDF opened in browser | Save PDF to Margin |
+| Safari | current page | Save URL to Margin |
+| NetNewsWire / Unread | article link | Save URL to Margin |
+| Files app / Finder | a PDF file | Save PDF to Margin |
+| Safari | a PDF opened in the browser | whichever matches what Safari passes — URL or file |
 
 ---
 
@@ -186,7 +177,11 @@ and it's remembered.
 
 ## Troubleshooting
 
-**"Get Dictionary from Input" still fails**
+**Save URL to Margin: a 401 page appears**
+The server sets `MARGIN_TOKEN` and the address carries no valid token. Add
+`&token=YOUR-TOKEN` to the address in step 8.
+
+**Save PDF to Margin: "Get Dictionary from Input" fails**
 The server returned something other than JSON (an error page, or no response).
 Check the server logs:
 
@@ -200,11 +195,11 @@ Also verify the server is running:
 curl http://SERVER_ADDRESS:8000/health
 ```
 
-**Debugging with `/echo`**
+**Save PDF to Margin: debugging with `/echo`**
 The server has a debug endpoint that returns whatever it received. Temporarily
-change the shortcut URL from `/save` to `/echo`, run the shortcut, and inspect
-the notification — it will show the exact request the server got. Swap back to
-`/save` once confirmed.
+change the shortcut URL from `/save-pdf` to `/echo`, run the shortcut, and
+inspect the notification — it will show the exact request the server got. Swap
+back to `/save-pdf` once confirmed.
 
 ---
 
@@ -233,7 +228,7 @@ an image URL or a base64 data URI, and the formats it returns are `text`
 
 Fetching the article, finding the content inside the page and turning MathJax
 into LaTeX is the server's own pipeline, and Shortcuts cannot stand in for
-it. For URLs, use "Save to Margin" above.
+it. For URLs, use "Save URL to Margin" above.
 
 [mx-text]: https://docs.mathpix.com/reference/post-v3-text
 

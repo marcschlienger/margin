@@ -123,6 +123,7 @@ button.secondary {
 }
 .linkish:hover { text-decoration: underline; }
 .linkish.danger { color: var(--rule-red); }
+.queue-head .refresh { margin-left: auto; }
 
 details.formats { margin-top: .6rem; font-size: .84rem; }
 details.formats summary { cursor: pointer; color: var(--ink-soft); }

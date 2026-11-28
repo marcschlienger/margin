@@ -206,7 +206,8 @@ quick-save form, and per-item Archive buttons. The form can read a URL from
 the clipboard on a user gesture, saves through `POST /save`, keeps its
 Saving/Saved/Already saved/error result visible, and refreshes the queue in
 place. Its ordinary `GET /save-page` submission remains the no-JavaScript
-fallback. `/?view=archive` shows archived
+fallback. A Refresh control re-fetches the current view in place (the
+home-screen app has no reload gesture). `/?view=archive` shows archived
 items with Restore buttons. File links open in the built-in reader
 (`GET /read/{name}`): back-to-queue navigation, native Share (Web Share API,
 whole file attached), Copy, Download; Markdown rendered server-side through
@@ -516,18 +517,19 @@ footers, and outputs Markdown with headings, bold, italic, and lists preserved.
 ## iOS Shortcuts
 
 Two shortcuts connect the iOS Share Sheet to the server (see
-`shortcut_setup.md` for full build instructions). Each is a thin client: it
-POSTs the URL or PDF to the server — wherever it runs — and shows a
-notification with the saved filename. All conversion logic stays server-side.
+`shortcut_setup.md` for full build instructions):
 
-- **Save to Margin**: Share Sheet type = URLs. POSTs `{"url": "..."}` to
-  `/save-url` with an `Accept: application/json` header.
+- **Save URL to Margin**: Share Sheet types = URLs and Articles. URL-encodes
+  the first URL of the input and opens
+  `/save-page?url=…` in the browser. The capture can take a minute (render,
+  then OCR), and a navigation lets the browser wait for it and show the
+  outcome. There is no response for the shortcut to parse.
 - **Save PDF to Margin**: Share Sheet type = PDFs. POSTs the file as multipart
-  form data to `/save-pdf`.
-
-Both include an explicit "Get Dictionary from Input" step before "Get Dictionary
-Value" to prevent the *"couldn't convert from Text to Dictionary"* error that
-occurs when Shortcuts receives a JSON response but hasn't been told to parse it.
+  form data to `/save-pdf` and shows the `summary` field of the JSON answer.
+  It includes an explicit "Get Dictionary from Input" step before "Get
+  Dictionary Value" to prevent the *"couldn't convert from Text to
+  Dictionary"* error that occurs when Shortcuts receives a JSON response but
+  hasn't been told to parse it.
 
 `shortcut_setup.md` also has an appendix with standalone variants ("… (no
 server)") that call the Mathpix API directly from iOS — a fallback for when no

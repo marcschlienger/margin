@@ -574,6 +574,38 @@ def test_quick_save_reports_success_without_leaving_the_queue(page, server):
     assert page.evaluate("window.__queueRefreshes") == 1
 
 
+def test_refresh_shows_changes_made_elsewhere_and_stays_in_the_view(
+        page, server):
+    """A home-screen app has no reload gesture. Refresh must pick up what
+    another client changed, without leaving the view it is in."""
+    _queue(page, server)
+    assert page.locator(".item", has_text="A note on sheaves").count() == 1
+
+    # Another client archives it while this page is open.
+    page.request.post(f"{server}/archive",
+                      form={"stem": "2026-09-03-a-note-on-sheaves",
+                            "action": "archive"})
+    assert page.locator(".item", has_text="A note on sheaves").count() == 1
+
+    page.click("#refresh")
+    page.wait_for_function(
+        "() => ![...document.querySelectorAll('.item')]"
+        ".some(e => e.textContent.includes('A note on sheaves'))")
+    assert page.locator("#refresh").is_enabled()
+
+    # In the archive view it refreshes the archive, not the inbox.
+    page.goto(f"{server}/?view=archive")
+    page.wait_for_selector(".item")
+    page.request.post(f"{server}/archive",
+                      form={"stem": "2026-08-30-older-piece",
+                            "action": "restore"})
+    page.click("#refresh")
+    page.wait_for_function(
+        "() => ![...document.querySelectorAll('.item')]"
+        ".some(e => e.textContent.includes('An older piece'))")
+    assert page.url.endswith("/?view=archive")
+
+
 def test_a_refresh_failure_does_not_turn_a_successful_save_into_an_error(
         browser, server):
     # Page routes do not see a request handled by a service worker. This test

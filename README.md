@@ -177,7 +177,8 @@ per-format checkboxes (PDF, Markdown, LaTeX, Org) that remember your last
 choice. A save stays on the queue, reports **Saving**, **Saved**, **Already
 saved**, warnings or the exact failure inline, and refreshes the list on
 success. Without JavaScript the ordinary Save button still navigates to the
-result page. The queue also has a client-side title filter and an
+result page. The queue also has a **Refresh** control (a home-screen app has
+no reload gesture), a client-side title filter and an
 **Archive** button that moves an item's files into an `archive/` subfolder
 (with a restore view at `/?view=archive`). The archive view also offers
 permanent **Delete** (confirmation prompt; removes all of an item's files
@@ -407,7 +408,7 @@ With MagicDNS (on by default for new tailnets) the name works too:
 `http://margin-box:8000`.
 
 **3. Point every client at it.** Use the tailnet address instead of the LAN
-IP in the iOS Shortcuts (`http://100.101.102.103:8000/save-url`), the
+IP in the iOS Shortcuts (`http://100.101.102.103:8000/save-page`), the
 bookmarklet, and the queue page. It works identically at home and away — no
 special-casing, no port forwarding, no dynamic DNS.
 
@@ -725,9 +726,9 @@ Tailscale, WireGuard) and/or use the per-instance `MARGIN_TOKEN` — see
 
 ## Capture clients
 
-- **iOS Share Sheet** — two small Shortcuts ("Save to Margin" → `/save-url`,
-  "Save PDF to Margin" → `/save-pdf`); build instructions in
-  [shortcut_setup.md](shortcut_setup.md).
+- **iOS / macOS Share Sheet** — two small Shortcuts ("Save URL to Margin"
+  opens `/save-page` in the browser, "Save PDF to Margin" uploads to
+  `/save-pdf`); build instructions in [shortcut_setup.md](shortcut_setup.md).
 - **Desktop browser (macOS / Linux / Windows)** — a bookmarklet. Create a new
   bookmark in any browser and set its URL to (replace `YOUR-SERVER`):
 
