@@ -1798,6 +1798,46 @@ def test_a_shell_article_is_not_tagged_as_maths(tmp_path, monkeypatch):
     assert "math" not in front.split("tags:")[1].split("\n")[0]
 
 
+def test_bookmarklet_token_is_answered_not_redirected(monkeypatch, tmp_path):
+    """The bookmarklet opens /save-page from a page on another site, so the
+    whole navigation chain is cross-site and a SameSite=Strict cookie is not
+    sent on a redirect's second hop. Stripping the token with a 303 therefore
+    lands on "Token required". The request that carries the token has to be
+    the one that answers, and the page removes the token from the address
+    bar itself."""
+    monkeypatch.setattr(app, "MARGIN_TOKEN", "s3cret")
+    monkeypatch.setattr(app, "OUTPUT_DIR", tmp_path)
+
+    async def fake_save(payload, request):
+        return {"status": "ok", "title": "T", "files": ["t.pdf"]}
+
+    monkeypatch.setattr(app, "save", fake_save)
+    client = TestClient(app.app)
+
+    r = client.get(
+        "/save-page?token=s3cret&url=https://example.com",
+        follow_redirects=False,
+        headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate",
+                 "Sec-Fetch-Dest": "document", "Accept": "text/html"},
+    )
+    assert r.status_code == 200
+    assert "Saved" in r.text
+    assert "margin_token=" in r.headers.get("set-cookie", "")
+    assert "s3cret" not in r.text                      # never echoed back
+    assert "replaceState" in r.text
+
+    # A save that fails shows the same page, so the token leaves the address
+    # bar there too.
+    async def failing_save(payload, request):
+        return {"status": "error", "message": "nope"}
+
+    monkeypatch.setattr(app, "save", failing_save)
+    bad = client.get("/save-page?token=s3cret&url=https://example.com",
+                     follow_redirects=False,
+                     headers={"Accept": "text/html"})
+    assert bad.status_code == 200 and "replaceState" in bad.text
+
+
 def test_the_cookie_follows_the_browsers_scheme_not_ours(monkeypatch, tmp_path):
     """Behind `tailscale serve` the app sees plain HTTP on loopback while the
     browser is on https://…ts.net, so the scheme we see is exactly the one

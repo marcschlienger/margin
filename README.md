@@ -309,6 +309,10 @@ Clients can present the token three ways:
   bookmarklet. A browser is redirected immediately to the same URL without
   the token, keeping it out of the address bar and later history; the first
   request necessarily still appears once in the server's access log.
+  `/save-page` is the exception: the bookmarklet opens it from a page on
+  another site, where the `Strict` cookie is not sent even on a redirect's
+  second hop, so it answers the request that carries the token and its
+  result page removes `token=` from the address bar itself.
 - **Browser cookie** — open `http://YOUR-SERVER:8000/?token=<token>` once and
   the token is stored in an `HttpOnly`, `SameSite=Strict` cookie (1 year);
   after that the queue UI, file links, and archive buttons work with no

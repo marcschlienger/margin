@@ -406,8 +406,14 @@ async def _require_token(request: Request, call_next):
         # The cookie now carries it, so remove the token from a browser's
         # address bar and later history. The first request necessarily still
         # reaches the access log once. API clients receive their answer rather
-        # than an unexpected redirect.
-        if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
+        # than an unexpected redirect. /save-page is answered in place: the
+        # bookmarklet opens it from a page on another site, and a redirect's
+        # second hop is still cross-site, so the SameSite=Strict cookie would
+        # not be sent and the redirect would land on "Token required". Its
+        # result page removes the token from the address bar itself.
+        if (request.method == "GET"
+                and request.url.path != "/save-page"
+                and "text/html" in request.headers.get("accept", "")):
             response = RedirectResponse(
                 str(request.url.remove_query_params("token")), status_code=303
             )
@@ -2451,6 +2457,13 @@ def _save_page_response(ok: bool, heading: str, detail: str) -> HTMLResponse:
         "<p>This tab will close by itself.</p>"
         "<script>setTimeout(function () { window.close(); }, 2500)</script>"
         if ok else ""
+    )
+    # A bookmarklet URL may carry ?token=; keep it out of history.
+    autoclose += (
+        "<script>try { var u = new URL(location.href);"
+        " if (u.searchParams.has('token')) { u.searchParams.delete('token');"
+        " history.replaceState(null, '', u.pathname + u.search + u.hash); }"
+        " } catch (e) {}</script>"
     )
     return HTMLResponse(_SAVE_PAGE_HTML.replace("__HEAD__", _HEAD).format(
         cls="" if ok else "bad",
